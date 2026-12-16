@@ -2187,7 +2187,7 @@ msgid "Could not stop sharing"
 msgstr "Freigabe konnte nicht beendet werden"
 
 msgid "Shared with you"
-msgstr "Mit dir geteilt"
+msgstr "Mit Ihnen geteilt"
 
 msgid "Leave"
 msgstr "Entfernen"
@@ -2214,7 +2214,7 @@ msgid "People with access"
 msgstr "Personen mit Zugriff"
 
 msgid "Only you, so far."
-msgstr "Bisher nur du."
+msgstr "Bisher nur Sie."
 
 msgid "Done"
 msgstr "Fertig"
