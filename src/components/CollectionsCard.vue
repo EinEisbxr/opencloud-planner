@@ -52,9 +52,11 @@
               v-if="incomingFor(cal.url)"
               appearance="raw"
               size="small"
+              :aria-label="`${$gettext('Leave')} ${cal.displayName}`"
+              :title="$gettext('Leave')"
               @click="accept(incomingFor(cal.url)!, false)"
             >
-              {{ $gettext('Leave') }}
+              <oc-icon name="delete-bin" size="small" />
             </oc-button>
             <oc-button
               v-else
