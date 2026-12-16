@@ -35,6 +35,13 @@ describe('sharing', () => {
     expect(body.PathOrToken).toMatch(/^\/them\/[^/]+\/$/)
   })
 
+  it('treats an empty share list as success', async () => {
+    davFetch.mockResolvedValue(
+      new Response(JSON.stringify({ Status: 'not-found', Lines: 0, Content: [] }))
+    )
+    await expect(listShares(ctx)).resolves.toEqual([])
+  })
+
   it('throws when the server has sharing switched off', async () => {
     davFetch.mockResolvedValue(new Response('not found', { status: 404 }))
     await expect(listShares(ctx)).rejects.toThrow('404')

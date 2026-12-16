@@ -48,7 +48,12 @@ export function sharePath(ctx: SharingContext, url: string): string {
   return relative.replace(/\/*$/, '/')
 }
 
-async function call(ctx: SharingContext, hook: string, body: object): Promise<any> {
+async function call(
+  ctx: SharingContext,
+  hook: string,
+  body: object,
+  accepted = ['success']
+): Promise<any> {
   const resp = await davFetch(`${ctx.baseUrl}/.sharing/v1/${hook}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -56,13 +61,15 @@ async function call(ctx: SharingContext, hook: string, body: object): Promise<an
   })
   if (!resp.ok) throw new Error(`Sharing request ${hook} failed: ${resp.status}`)
   const result = await resp.json()
-  if (result.Status !== 'success') throw new Error(`Sharing request ${hook}: ${result.Status}`)
+  if (!accepted.includes(result.Status))
+    throw new Error(`Sharing request ${hook}: ${result.Status}`)
   return result
 }
 
 /** All map shares the user owns or receives. Throws when sharing is switched off. */
 export async function listShares(ctx: SharingContext): Promise<Share[]> {
-  return (await call(ctx, 'map/list', {})).Content ?? []
+  // Radicale answers `not-found` when there is simply no share yet.
+  return (await call(ctx, 'map/list', {}, ['success', 'not-found'])).Content ?? []
 }
 
 export async function createShare(
