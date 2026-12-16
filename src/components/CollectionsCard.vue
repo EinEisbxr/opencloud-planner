@@ -75,7 +75,8 @@
       </ul>
 
       <ul v-if="invitations.length" class="collection-list">
-        <li v-for="share in invitations" :key="share.PathOrToken" class="collection-row">
+        <li v-for="share in invitations" :key="share.PathOrToken" class="invitation">
+          <oc-icon name="user-add" size="small" />
           <span class="collection-name">
             {{ share.Properties?.['D:displayname'] || $gettext('Shared calendar') }}
           </span>
@@ -184,6 +185,32 @@
             />
           </label>
 
+          <div v-if="dialogMode === 'create-calendar' && sharing" class="form-field">
+            <span class="form-label">{{ $gettext('Share with (optional)') }}</span>
+            <ul v-if="invitees.length" class="chips">
+              <li v-for="invitee in invitees" :key="invitee.id" class="chip">
+                <PersonAvatar :name="invitee.displayName" />
+                <span>{{ invitee.displayName }}</span>
+                <span class="chip-role">
+                  {{ invitee.canEdit ? $gettext('Can edit') : $gettext('Can view') }}
+                </span>
+                <button
+                  type="button"
+                  class="chip-remove"
+                  :aria-label="`${$gettext('Remove')} ${invitee.displayName}`"
+                  @click="invitees = invitees.filter((i) => i.id !== invitee.id)"
+                >
+                  ×
+                </button>
+              </li>
+            </ul>
+            <PeoplePicker
+              :exclude="[sharing.me, ...invitees.map((i) => i.id)]"
+              :disabled="busy"
+              @pick="(person, canEdit) => invitees.push({ ...person, canEdit })"
+            />
+          </div>
+
           <p v-if="busy" class="card-hint" role="status">{{ $gettext('Saving…') }}</p>
 
           <div class="modal-actions">
@@ -208,21 +235,25 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useGettext } from 'vue3-gettext'
-import { useMessages, useModals } from '@opencloud-eu/web-pkg'
+import { useMessages, useModals, useUserStore } from '@opencloud-eu/web-pkg'
 import { useCalendarService } from '../composables/useCalendarService'
 import { DEFAULT_CALENDAR_COLOR } from '../composables/colorUtils'
 import { useContactsService } from '../composables/useContactsService'
 import { useDAVClient } from '../composables/useDAVClient'
 import {
+  createShare,
   isAccepted,
   listShares,
   removeShare,
   setShareAccepted,
   sharePath,
   sharingContext,
+  type Person,
   type Share,
   type SharingContext
 } from '../composables/sharing'
+import PeoplePicker from './PeoplePicker.vue'
+import PersonAvatar from './PersonAvatar.vue'
 import ShareDialog from './ShareDialog.vue'
 import {
   createAddressBook,
@@ -257,6 +288,8 @@ const dialogMode = ref<DialogMode | null>(null)
 const formName = ref('')
 const formColor = ref(DEFAULT_CALENDAR_COLOR)
 const busy = ref(false)
+/** People to share a new calendar with once it exists. */
+const invitees = ref<Array<Person & { canEdit: boolean }>>([])
 const renameTarget = ref<{ kind: CollectionKind; url: string } | null>(null)
 
 const isDialogOpen = computed(() => dialogMode.value !== null)
@@ -357,6 +390,7 @@ function openCreate(kind: CollectionKind) {
   dialogMode.value = kind === 'calendar' ? 'create-calendar' : 'create-addressbook'
   formName.value = ''
   formColor.value = DEFAULT_CALENDAR_COLOR
+  invitees.value = []
 }
 
 function openRename(kind: CollectionKind, collection: CalendarCollection | AddressBook) {
@@ -384,8 +418,9 @@ async function submitDialog() {
         title: kind === 'calendar' ? $gettext('Calendar renamed') : $gettext('Address book renamed')
       })
     } else if (dialogMode.value === 'create-calendar') {
-      await createCalendar(name, formColor.value)
+      const url = await createCalendar(name, formColor.value)
       showMessage({ title: $gettext('Calendar created') })
+      await shareNewCalendar({ url, displayName: name })
     } else if (dialogMode.value === 'create-addressbook') {
       await createAddressBook(name)
       showMessage({ title: $gettext('Address book created') })
@@ -409,6 +444,23 @@ async function submitDialog() {
     }
   } finally {
     busy.value = false
+  }
+}
+
+/** The calendar already exists here, so a failed share is reported on its own. */
+async function shareNewCalendar(calendar: { url: string; displayName: string }) {
+  const ctx = sharing.value
+  if (!ctx || !invitees.value.length) return
+  const owner = useUserStore().user?.displayName ?? ''
+  for (const { id, canEdit, displayName } of invitees.value) {
+    try {
+      await createShare(ctx, calendar, id, canEdit, owner)
+    } catch (err) {
+      console.warn('[planner] sharing new calendar failed:', err)
+      showErrorMessage({
+        title: $gettext('Could not share calendar with %{name}', { name: displayName })
+      })
+    }
   }
 }
 
@@ -566,6 +618,48 @@ function confirmDelete(kind: CollectionKind, collection: CalendarCollection | Ad
   background: var(--oc-role-secondary-container, #e6ebed);
   color: var(--oc-role-on-surface-variant, #40484c);
   white-space: nowrap;
+}
+
+.invitation {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-top: 6px;
+  border-radius: 12px;
+  background: var(--oc-role-secondary-container, #e6ebed);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px 3px 3px;
+  border-radius: 999px;
+  background: var(--oc-role-secondary-container, #e6ebed);
+  font-size: 0.8125rem;
+}
+
+.chip-role {
+  color: var(--oc-role-on-surface-variant, #40484c);
+  font-size: 0.6875rem;
+}
+
+.chip-remove {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  cursor: pointer;
 }
 
 .row-actions {

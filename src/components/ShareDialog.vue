@@ -9,41 +9,41 @@
         aria-labelledby="share-dialog-title"
       >
         <h2 id="share-dialog-title" class="modal-title">
+          <span class="dot" :style="{ backgroundColor: calendar.color?.slice(0, 7) }" />
           {{ $gettext('Share "%{name}"', { name: calendar.displayName }) }}
         </h2>
 
-        <ul v-if="shares.length" class="list">
-          <li v-for="share in shares" :key="share.PathOrToken" class="row">
-            <span class="name">{{ names[share.User] || share.User.slice(0, 8) }}</span>
-            <span class="hint">
-              {{ share.Permissions.includes('w') ? $gettext('Can edit') : $gettext('Can view') }}
-              <template v-if="!isAccepted(share)">· {{ $gettext('Not accepted yet') }}</template>
-            </span>
-            <oc-button appearance="raw" size="small" :disabled="busy" @click="remove(share)">
-              {{ $gettext('Stop sharing') }}
-            </oc-button>
-          </li>
-        </ul>
+        <PeoplePicker :exclude="excluded" :disabled="busy" @pick="add" />
 
-        <label class="field">
-          <span class="hint">{{ $gettext('Add a person (type at least 3 letters)') }}</span>
-          <input v-model="term" type="search" class="input" @input="search" />
-        </label>
-        <label class="check">
-          <input v-model="canEdit" type="checkbox" />
-          <span>{{ $gettext('Can edit') }}</span>
-        </label>
-        <ul class="list">
-          <li v-for="person in candidates" :key="person.id" class="row">
-            <span class="name">{{ person.displayName }}</span>
-            <oc-button appearance="outline" size="small" :disabled="busy" @click="add(person)">
-              {{ $gettext('Share') }}
+        <h3 class="section">{{ $gettext('People with access') }}</h3>
+        <p v-if="!shares.length" class="hint">{{ $gettext('Only you, so far.') }}</p>
+        <ul v-else class="list">
+          <li v-for="share in shares" :key="share.PathOrToken" class="row">
+            <PersonAvatar :name="names[share.User] || share.User" />
+            <span class="who">
+              <span class="name">{{ names[share.User] || share.User.slice(0, 8) }}</span>
+              <span class="hint">
+                {{ share.Permissions.includes('w') ? $gettext('Can edit') : $gettext('Can view') }}
+              </span>
+            </span>
+            <span v-if="!isAccepted(share)" class="pending">{{
+              $gettext('Not accepted yet')
+            }}</span>
+            <oc-button
+              appearance="raw"
+              size="small"
+              :disabled="busy"
+              :aria-label="`${$gettext('Stop sharing')}: ${names[share.User] || share.User}`"
+              :title="$gettext('Stop sharing')"
+              @click="remove(share)"
+            >
+              <oc-icon name="close" size="small" />
             </oc-button>
           </li>
         </ul>
 
         <div class="actions">
-          <oc-button appearance="outline" @click="emit('close')">{{ $gettext('Close') }}</oc-button>
+          <oc-button appearance="filled" @click="emit('close')">{{ $gettext('Done') }}</oc-button>
         </div>
       </div>
     </div>
@@ -59,18 +59,19 @@ import {
   isAccepted,
   personName,
   removeShare,
-  searchPeople,
   type Person,
   type Share,
   type SharingContext
 } from '../composables/sharing'
 import { useModalA11y } from '../composables/useModalA11y'
+import PeoplePicker from './PeoplePicker.vue'
+import PersonAvatar from './PersonAvatar.vue'
 
 defineOptions({ name: 'ShareDialog' })
 
 const props = defineProps<{
   context: SharingContext
-  calendar: { url: string; displayName: string }
+  calendar: { url: string; displayName: string; color?: string }
   /** Existing shares of this calendar. */
   shares: Share[]
 }>()
@@ -81,10 +82,7 @@ const { showErrorMessage } = useMessages()
 const userStore = useUserStore()
 
 const panel = ref<HTMLElement | null>(null)
-const term = ref('')
-const canEdit = ref(true)
 const busy = ref(false)
-const found = ref<Person[]>([])
 const names = ref<Record<string, string>>({})
 
 // The helper reacts to changes, so open it after mounting.
@@ -102,25 +100,7 @@ watch(
   { immediate: true }
 )
 
-const candidates = computed(() =>
-  found.value.filter((p) => p.id !== props.context.me && !props.shares.some((s) => s.User === p.id))
-)
-
-async function search() {
-  const query = term.value.trim()
-  if (query.length < 3) {
-    found.value = []
-    return
-  }
-  try {
-    const people = await searchPeople(query)
-    // A slower, older answer must not replace a newer one.
-    if (query === term.value.trim()) found.value = people
-  } catch (err) {
-    console.warn('[planner] user search failed:', err)
-    showErrorMessage({ title: $gettext('Could not search for people') })
-  }
-}
+const excluded = computed(() => [props.context.me, ...props.shares.map((s) => s.User)])
 
 async function run(action: () => Promise<void>, failure: string) {
   busy.value = true
@@ -135,7 +115,7 @@ async function run(action: () => Promise<void>, failure: string) {
   }
 }
 
-function add(person: Person) {
+function add(person: Person, canEdit: boolean) {
   names.value[person.id] = person.displayName
   return run(
     () =>
@@ -143,7 +123,7 @@ function add(person: Person) {
         props.context,
         props.calendar,
         person.id,
-        canEdit.value,
+        canEdit,
         userStore.user?.displayName ?? ''
       ),
     $gettext('Could not share calendar')
@@ -176,13 +156,27 @@ function remove(share: Share) {
   overflow-y: auto;
 }
 .modal-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 1.125rem;
   font-weight: 600;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+}
+.dot {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.section {
+  margin: 20px 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 .list {
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0;
   padding: 0;
 }
 .row {
@@ -191,36 +185,33 @@ function remove(share: Share) {
   gap: 10px;
   padding: 6px 0;
 }
-.name {
+.who {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.hint {
-  font-size: 0.8125rem;
-  color: var(--oc-role-on-surface-variant, #40484c);
-}
-.field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
-.input {
-  border: 1px solid var(--oc-role-outline-variant, #bfc8cc);
-  border-radius: 4px;
-  padding: 8px 12px;
-  background: var(--oc-role-surface, #fbfcfe);
-  color: inherit;
+.name {
+  font-size: 0.875rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0;
+.hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--oc-role-on-surface-variant, #40484c);
+}
+.pending {
+  font-size: 0.6875rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--oc-role-secondary-container, #e6ebed);
+  white-space: nowrap;
 }
 .actions {
   display: flex;
   justify-content: flex-end;
+  margin-top: 16px;
 }
 </style>

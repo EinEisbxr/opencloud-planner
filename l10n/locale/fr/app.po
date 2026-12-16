@@ -2205,3 +2205,27 @@ msgstr "Accepter"
 
 msgid "Could not update the shared calendar"
 msgstr "Impossible de mettre à jour l’agenda partagé"
+
+msgid "Search people…"
+msgstr "Rechercher des personnes…"
+
+msgid "Permission"
+msgstr "Autorisation"
+
+msgid "No one found."
+msgstr "Aucune personne trouvée."
+
+msgid "People with access"
+msgstr "Personnes ayant accès"
+
+msgid "Only you, so far."
+msgstr "Vous uniquement, pour l’instant."
+
+msgid "Done"
+msgstr "Terminé"
+
+msgid "Share with (optional)"
+msgstr "Partager avec (facultatif)"
+
+msgid "Could not share calendar with %{name}"
+msgstr "Impossible de partager l’agenda avec %{name}"

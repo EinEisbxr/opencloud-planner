@@ -2144,3 +2144,27 @@ msgstr ""
 #: src/views/Tasks.vue:113
 msgid "Overdue"
 msgstr ""
+
+msgid "Search people…"
+msgstr ""
+
+msgid "Permission"
+msgstr ""
+
+msgid "No one found."
+msgstr ""
+
+msgid "People with access"
+msgstr ""
+
+msgid "Only you, so far."
+msgstr ""
+
+msgid "Done"
+msgstr ""
+
+msgid "Share with (optional)"
+msgstr ""
+
+msgid "Could not share calendar with %{name}"
+msgstr ""
