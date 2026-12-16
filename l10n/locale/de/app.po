@@ -2155,3 +2155,48 @@ msgstr "Überfällig"
 #~ msgstr ""
 #~ "Clients mit automatischer Erkennung benötigen nur %{origin} — "
 #~ "bereitgestellt über %{caldav} und %{carddav}."
+
+msgid "Share \"%{name}\""
+msgstr "„%{name}“ teilen"
+
+msgid "Can edit"
+msgstr "Darf bearbeiten"
+
+msgid "Can view"
+msgstr "Darf ansehen"
+
+msgid "Not accepted yet"
+msgstr "Noch nicht angenommen"
+
+msgid "Stop sharing"
+msgstr "Freigabe beenden"
+
+msgid "Add a person (type at least 3 letters)"
+msgstr "Person hinzufügen (mindestens 3 Buchstaben)"
+
+msgid "Share"
+msgstr "Teilen"
+
+msgid "Could not search for people"
+msgstr "Personensuche fehlgeschlagen"
+
+msgid "Could not share calendar"
+msgstr "Kalender konnte nicht geteilt werden"
+
+msgid "Could not stop sharing"
+msgstr "Freigabe konnte nicht beendet werden"
+
+msgid "Shared with you"
+msgstr "Mit dir geteilt"
+
+msgid "Leave"
+msgstr "Entfernen"
+
+msgid "Shared calendar"
+msgstr "Geteilter Kalender"
+
+msgid "Accept"
+msgstr "Annehmen"
+
+msgid "Could not update the shared calendar"
+msgstr "Geteilter Kalender konnte nicht aktualisiert werden"

@@ -19,7 +19,18 @@
           <span v-if="isBirthdayCalendar(cal.url)" class="badge">
             {{ $gettext('Birthday calendar') }}
           </span>
+          <span v-if="incomingFor(cal.url)" class="badge">{{ $gettext('Shared with you') }}</span>
           <span class="row-actions">
+            <oc-button
+              v-if="sharing && !incomingFor(cal.url) && !isBirthdayCalendar(cal.url)"
+              appearance="raw"
+              size="small"
+              :aria-label="`${$gettext('Share')} ${cal.displayName}`"
+              :title="$gettext('Share')"
+              @click="shareTarget = cal"
+            >
+              <oc-icon name="user-add" size="small" />
+            </oc-button>
             <input
               type="color"
               class="color-input"
@@ -38,6 +49,15 @@
               <oc-icon name="pencil" size="small" />
             </oc-button>
             <oc-button
+              v-if="incomingFor(cal.url)"
+              appearance="raw"
+              size="small"
+              @click="accept(incomingFor(cal.url)!, false)"
+            >
+              {{ $gettext('Leave') }}
+            </oc-button>
+            <oc-button
+              v-else
               appearance="raw"
               size="small"
               :disabled="lastCalendar"
@@ -53,6 +73,26 @@
           </span>
         </li>
       </ul>
+
+      <ul v-if="invitations.length" class="collection-list">
+        <li v-for="share in invitations" :key="share.PathOrToken" class="collection-row">
+          <span class="collection-name">
+            {{ share.Properties?.['D:displayname'] || $gettext('Shared calendar') }}
+          </span>
+          <oc-button appearance="outline" size="small" @click="accept(share, true)">
+            {{ $gettext('Accept') }}
+          </oc-button>
+        </li>
+      </ul>
+
+      <ShareDialog
+        v-if="shareTarget && sharing"
+        :context="sharing"
+        :calendar="shareTarget"
+        :shares="sharesOf(shareTarget.url)"
+        @close="shareTarget = null"
+        @changed="loadShares"
+      />
 
       <p v-if="lastCalendar" class="card-hint">
         {{ $gettext('At least one calendar must remain.') }}
@@ -174,6 +214,17 @@ import { DEFAULT_CALENDAR_COLOR } from '../composables/colorUtils'
 import { useContactsService } from '../composables/useContactsService'
 import { useDAVClient } from '../composables/useDAVClient'
 import {
+  isAccepted,
+  listShares,
+  removeShare,
+  setShareAccepted,
+  sharePath,
+  sharingContext,
+  type Share,
+  type SharingContext
+} from '../composables/sharing'
+import ShareDialog from './ShareDialog.vue'
+import {
   createAddressBook,
   createCalendar,
   deleteCollection,
@@ -225,7 +276,53 @@ const dialogTitle = computed(() => {
   }
 })
 
-const lastCalendar = computed(() => calendars.value.length <= 1)
+/** Null while sharing is unavailable (switched off on the server). */
+const sharing = ref<SharingContext | null>(null)
+const shares = ref<Share[]>([])
+const shareTarget = ref<CalendarCollection | null>(null)
+
+const invitations = computed(() =>
+  shares.value.filter((s) => s.User === sharing.value?.me && !isAccepted(s))
+)
+
+function incomingFor(url: string): Share | undefined {
+  const ctx = sharing.value
+  if (!ctx) return undefined
+  const path = sharePath(ctx, url)
+  return shares.value.find((s) => s.User === ctx.me && s.PathOrToken === path)
+}
+
+function sharesOf(url: string): Share[] {
+  const ctx = sharing.value
+  if (!ctx) return []
+  const path = sharePath(ctx, url)
+  return shares.value.filter((s) => s.Owner === ctx.me && s.PathMapped === path)
+}
+
+async function loadShares() {
+  try {
+    const ctx = await sharingContext()
+    shares.value = ctx ? await listShares(ctx) : []
+    sharing.value = ctx
+  } catch {
+    sharing.value = null
+    shares.value = []
+  }
+}
+
+async function accept(share: Share, accepted: boolean) {
+  if (!sharing.value) return
+  try {
+    await setShareAccepted(sharing.value, share, accepted)
+    await refresh()
+  } catch (err) {
+    console.warn('[planner] updating share failed:', err)
+    showErrorMessage({ title: $gettext('Could not update the shared calendar') })
+  }
+}
+
+// Calendars shared with me do not count: one of my own must remain.
+const lastCalendar = computed(() => calendars.value.filter((c) => !incomingFor(c.url)).length <= 1)
 const lastAddressBook = computed(() => addressBooks.value.length <= 1)
 
 function hex6(color: string): string {
@@ -247,6 +344,7 @@ function isBirthdayCalendar(url: string): boolean {
 async function refresh() {
   await fetchCalendars()
   await fetchAddressBooks()
+  await loadShares()
   emit('changed')
 }
 
@@ -348,6 +446,10 @@ function confirmDelete(kind: CollectionKind, collection: CalendarCollection | Ad
     confirmText: $gettext('Delete'),
     async onConfirm() {
       try {
+        // Radicale refuses (409) to delete a calendar that is still shared.
+        for (const share of kind === 'calendar' ? sharesOf(collection.url) : []) {
+          await removeShare(sharing.value!, share)
+        }
         await deleteCollection(collection.url)
       } catch (err) {
         console.warn('[planner] delete collection failed:', err)
